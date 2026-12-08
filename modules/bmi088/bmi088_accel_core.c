@@ -18,8 +18,14 @@
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
 #include <linux/slab.h>
-#include <linux/unaligned.h>
 #include <linux/version.h>
+
+/* asm/unaligned.h was replaced by linux/unaligned.h in v6.12 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/unaligned.h>
+#else
+#include <asm/unaligned.h>
+#endif
 
 #include "bmi088_accel.h"
 

@@ -16,9 +16,11 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <linux/version.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/of_platform.h>
+#include <linux/of_device.h>
 #include <linux/input.h>
 #include <linux/gpio.h>
 #include <linux/pm_runtime.h>
@@ -37,11 +39,45 @@
 #define PARAMS(sformat, channels)		\
 	{					\
 		.formats = sformat,		\
-		.rate_min = 48000,		\
-		.rate_max = 48000,		\
-		.channels_min = channels,	\
-		.channels_max = channels,	\
+			.rate_min = 48000,	\
+			.rate_max = 48000,	\
+			.channels_min = channels,\
+			.channels_max = channels,\
 	}
+
+/* compat shims for ASoC API changes */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 7, 0)
+#define TEGRA_RTD_CPU(rtd)		snd_soc_rtd_to_cpu(rtd, 0)
+#define TEGRA_RTD_CODEC(rtd)		snd_soc_rtd_to_codec(rtd, 0)
+#else
+#define TEGRA_RTD_CPU(rtd)		((rtd)->cpu_dai)
+#define TEGRA_RTD_CODEC(rtd)		((rtd)->codec_dai)
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+#define TEGRA_DAI_LINK_PARAMS(link)	((struct snd_soc_pcm_stream *)(link)->c2c_params)
+#else
+#define TEGRA_DAI_LINK_PARAMS(link)	((link)->params)
+#endif
+
+static struct snd_soc_pcm_runtime *tegra_machine_get_pcm_runtime(
+					struct snd_soc_card *card,
+					const char *dai_link_name)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+	struct snd_soc_pcm_runtime *rtd;
+
+	for_each_card_rtds(card, rtd) {
+		if (rtd->dai_link->name &&
+		    !strcmp(rtd->dai_link->name, dai_link_name))
+			return rtd;
+	}
+
+	return NULL;
+#else
+	return snd_soc_get_pcm_runtime(card, dai_link_name);
+#endif
+}
 
 /* t210 soc data */
 static const struct tegra_machine_soc_data soc_data_tegra210 = {
@@ -53,7 +89,9 @@ static const struct tegra_machine_soc_data soc_data_tegra210 = {
 	.adsp_compr_dai_link_start	= TEGRA210_DAI_LINK_ADSP_COMPR1,
 	.adsp_compr_dai_link_end	= TEGRA210_DAI_LINK_ADSP_COMPR2,
 #endif
+#if IS_ENABLED(CONFIG_SND_SOC_TEGRA210_SFC_ALT)
 	.sfc_dai_link			= TEGRA210_DAI_LINK_SFC1_RX,
+#endif
 
 	.write_idle_bias_off_state	= false,
 
@@ -165,6 +203,7 @@ static const struct snd_soc_dapm_widget tegra_machine_dapm_widgets[] = {
 	SND_SOC_DAPM_MIC("s Mic", NULL),
 };
 
+#if IS_ENABLED(CONFIG_SND_SOC_TEGRA186_ASRC_ALT)
 static struct snd_soc_pcm_stream tegra_machine_asrc_link_params[] = {
 	PARAMS(SNDRV_PCM_FMTBIT_S32_LE, 8),
 	PARAMS(SNDRV_PCM_FMTBIT_S16_LE, 2),
@@ -173,6 +212,7 @@ static struct snd_soc_pcm_stream tegra_machine_asrc_link_params[] = {
 	PARAMS(SNDRV_PCM_FMTBIT_S16_LE, 2),
 	PARAMS(SNDRV_PCM_FMTBIT_S16_LE, 2),
 };
+#endif
 
 static int tegra_machine_codec_get_rate(struct snd_kcontrol *kcontrol,
 					struct snd_ctl_elem_value *ucontrol)
@@ -239,12 +279,12 @@ static int tegra_machine_set_params(struct snd_soc_card *card,
 
 	/* update dai link hw_params */
 	list_for_each_entry(rtd, &card->rtd_list, list) {
-		if (rtd->dai_link->params) {
+		if (TEGRA_DAI_LINK_PARAMS(rtd->dai_link)) {
 			struct snd_soc_pcm_stream *dai_params;
 
 			dai_params =
 			  (struct snd_soc_pcm_stream *)
-			  rtd->dai_link->params;
+			  TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 			dai_params->rate_min = rate;
 			dai_params->channels_min = channels;
@@ -264,12 +304,12 @@ static int tegra_machine_set_params(struct snd_soc_card *card,
 				if (fmt == SND_SOC_DAIFMT_DSP_A ||
 				    fmt == SND_SOC_DAIFMT_DSP_B) {
 					err = snd_soc_dai_set_tdm_slot(
-							rtd->cpu_dai, mask,
+							TEGRA_RTD_CPU(rtd), mask,
 							mask, 0, 0);
 					if (err < 0) {
 						dev_err(card->dev,
 						"%s cpu DAI slot mask not set\n",
-						rtd->cpu_dai->name);
+						TEGRA_RTD_CPU(rtd)->name);
 						return err;
 					}
 				}
@@ -310,43 +350,43 @@ static int tegra_machine_dai_init(struct snd_soc_pcm_runtime *runtime,
 	if (err < 0)
 		return err;
 
-	rtd = snd_soc_get_pcm_runtime(card, "spdif-dit-0");
+	rtd = tegra_machine_get_pcm_runtime(card, "spdif-dit-0");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		dai_params->rate_min = srate;
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "spdif-dit-1");
+	rtd = tegra_machine_get_pcm_runtime(card, "spdif-dit-1");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		dai_params->rate_min = srate;
 	}
 
 	/* set clk rate for i2s3 dai link*/
-	rtd = snd_soc_get_pcm_runtime(card, "spdif-dit-2");
+	rtd = tegra_machine_get_pcm_runtime(card, "spdif-dit-2");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		dai_params->rate_min = srate;
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "spdif-dit-3");
+	rtd = tegra_machine_get_pcm_runtime(card, "spdif-dit-3");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		dai_params->rate_min = srate;
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "spdif-dit-5");
+	rtd = tegra_machine_get_pcm_runtime(card, "spdif-dit-5");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		/* update link_param to update hw_param for DAPM */
 		dai_params->rate_min = srate;
@@ -354,13 +394,13 @@ static int tegra_machine_dai_init(struct snd_soc_pcm_runtime *runtime,
 		dai_params->formats = formats;
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "dspk-playback-r");
+	rtd = tegra_machine_get_pcm_runtime(card, "dspk-playback-r");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
-		if (!strcmp(rtd->codec_dai->name, "tas2552-amplifier")) {
-			err = snd_soc_dai_set_sysclk(rtd->codec_dai,
+		if (!strcmp(TEGRA_RTD_CODEC(rtd)->name, "tas2552-amplifier")) {
+			err = snd_soc_dai_set_sysclk(TEGRA_RTD_CODEC(rtd),
 				TAS2552_PDM_CLK_IVCLKIN, aud_mclk,
 				SND_SOC_CLOCK_IN);
 			if (err < 0) {
@@ -370,13 +410,13 @@ static int tegra_machine_dai_init(struct snd_soc_pcm_runtime *runtime,
 		}
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "dspk-playback-l");
+	rtd = tegra_machine_get_pcm_runtime(card, "dspk-playback-l");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
-		if (!strcmp(rtd->codec_dai->name, "tas2552-amplifier")) {
-			err = snd_soc_dai_set_sysclk(rtd->codec_dai,
+		if (!strcmp(TEGRA_RTD_CODEC(rtd)->name, "tas2552-amplifier")) {
+			err = snd_soc_dai_set_sysclk(TEGRA_RTD_CODEC(rtd),
 				TAS2552_PDM_CLK_IVCLKIN, aud_mclk,
 				SND_SOC_CLOCK_IN);
 			if (err < 0) {
@@ -386,10 +426,10 @@ static int tegra_machine_dai_init(struct snd_soc_pcm_runtime *runtime,
 		}
 	}
 
-	rtd = snd_soc_get_pcm_runtime(card, "seeed-voicecard-2mic");
+	rtd = tegra_machine_get_pcm_runtime(card, "seeed-voicecard-2mic");
 	if (rtd) {
 		dai_params =
-		(struct snd_soc_pcm_stream *)rtd->dai_link->params;
+		(struct snd_soc_pcm_stream *)TEGRA_DAI_LINK_PARAMS(rtd->dai_link);
 
 		dai_params->rate_min = srate;
 		dai_params->channels_min = channels;
@@ -441,7 +481,7 @@ static int tegra_machine_suspend_pre(struct snd_soc_card *card)
 
 	/* DAPM dai link stream work for non pcm links */
 	list_for_each_entry(rtd, &card->rtd_list, list) {
-		if (rtd->dai_link->params)
+		if (TEGRA_DAI_LINK_PARAMS(rtd->dai_link))
 			INIT_DELAYED_WORK(&rtd->delayed_work, NULL);
 	}
 
@@ -507,7 +547,7 @@ static int tegra_machine_seeed_voice_init(struct snd_soc_pcm_runtime *rtd)
 	struct device *dev = rtd->card->dev;
 	int err;
 
-	err = snd_soc_dai_set_sysclk(rtd->codec_dai, WM8960_SYSCLK_PLL, 12288000,
+	err = snd_soc_dai_set_sysclk(TEGRA_RTD_CODEC(rtd), WM8960_SYSCLK_PLL, 12288000,
 				     SND_SOC_CLOCK_IN);
 	if (err) {
 		dev_err(dev, "failed to set wm8960/seeed-voicecard-2mic sysclk!\n");
@@ -721,13 +761,19 @@ cleanup_asoc:
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void tegra_machine_driver_remove(struct platform_device *pdev)
+#else
 static int tegra_machine_driver_remove(struct platform_device *pdev)
+#endif
 {
 	struct snd_soc_card *card = platform_get_drvdata(pdev);
 
 	snd_soc_unregister_card(card);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 #if CONFIG_PM

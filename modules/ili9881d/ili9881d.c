@@ -480,12 +480,14 @@ static int ili9881d_get_modes(struct drm_panel *panel,
 	return 1;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 static enum drm_panel_orientation ili9881d_get_orientation(struct drm_panel *panel)
 {
 	struct ili9881d *ctx = panel_to_ili9881d(panel);
 
 	return ctx->orientation;
 }
+#endif
 
 static const struct drm_panel_funcs ili9881d_funcs = {
 	.prepare	= ili9881d_prepare,
@@ -512,8 +514,6 @@ static int ili9881d_dsi_probe(struct mipi_dsi_device *dsi)
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 	ctx->panel.prepare_prev_first = true;
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-	ctx->panel.prepare_upstream_first = true;
 #endif
 	drm_panel_init(&ctx->panel, &dsi->dev, &ili9881d_funcs,
 		       DRM_MODE_CONNECTOR_DSI);

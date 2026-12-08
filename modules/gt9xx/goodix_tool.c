@@ -18,6 +18,7 @@
  * Release Date: 2017/10/26
  */
 
+#include <linux/version.h>
 #include "gt9xx.h"
 
 #define DATA_LENGTH_UINT	512
@@ -48,11 +49,18 @@ static struct proc_dir_entry *goodix_proc_entry;
 
 static ssize_t goodix_tool_read(struct file *, char __user *, size_t, loff_t *);
 static ssize_t goodix_tool_write(struct file *, const char __user *, size_t, loff_t *);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops gtp_proc_ops = {
+	.proc_read = goodix_tool_read,
+	.proc_write = goodix_tool_write,
+};
+#else
 static const struct file_operations gtp_proc_ops = {
 	.owner = THIS_MODULE,
 	.read = goodix_tool_read,
 	.write = goodix_tool_write,
 };
+#endif
 
 /* static s32 goodix_tool_write(struct file *filp,
  * const char __user *buff, unsigned long len, void *data);

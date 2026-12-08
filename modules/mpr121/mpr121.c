@@ -1,4 +1,5 @@
 
+#include <linux/version.h>
 #include <linux/device.h>
 #include <linux/sysfs.h>
 #include <linux/module.h>
@@ -180,7 +181,7 @@ static ssize_t mpr121_data_show(struct device *dev,
     return sprintf(buf, "%x\n", value);
 }
 
-void mpr121_init(struct device *dev)
+static void mpr121_init(struct device *dev)
 {
     /*Set stop mode by set ELEC_CFG_REG_ADDR to 0x0*/
     mpr121_smbus_write(dev, ELEC_CFG_REG_ADDR, 0);
@@ -217,7 +218,7 @@ static const struct attribute_group mpr121_attr_group = {
     .attrs = mpr121_attributes,
 };
 
-struct mpr121 *mpr121_probe(struct device *dev, int irq,
+static struct mpr121 *mpr121_probe(struct device *dev, int irq,
                             bool fifo_delay_default,
                             const struct mpr121_bus_ops *bops)
 {
@@ -261,7 +262,7 @@ err_free_mem:
     return ERR_PTR(err);
 }
 
-int mpr121_remove(struct mpr121 *ac)
+static int mpr121_remove(struct mpr121 *ac)
 {
 
     //sysfs_remove_group(&ac->dev->kobj, &mpr121_attr_group);
@@ -272,8 +273,12 @@ int mpr121_remove(struct mpr121 *ac)
     return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int mpr121_i2c_probe(struct i2c_client *client)
+#else
 static int mpr121_i2c_probe(struct i2c_client *client,
                             const struct i2c_device_id *id)
+#endif
 {
     struct mpr121 *ac;
     int error;
@@ -299,12 +304,20 @@ static int mpr121_i2c_probe(struct i2c_client *client,
     return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void mpr121_i2c_remove(struct i2c_client *client)
+#else
 static int mpr121_i2c_remove(struct i2c_client *client)
+#endif
 {
 
     struct mpr121 *ac = i2c_get_clientdata(client);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+    mpr121_remove(ac);
+#else
     return mpr121_remove(ac);
+#endif
 }
 
 static const struct i2c_device_id mpr121_id[] = {

@@ -6,6 +6,7 @@
  * Author: Tudor Ambarus <tudor.ambarus@microchip.com>
  */
 
+#include <linux/version.h>
 #include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/err.h>
@@ -51,7 +52,9 @@ static void atmel_ecdh_done(struct atmel_i2c_work_data *work_data, void *areq,
 			    int status)
 {
 	struct kpp_request *req = areq;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
 	struct atmel_ecdh_ctx *ctx = work_data->ctx;
+#endif
 	struct atmel_i2c_cmd *cmd = &work_data->cmd;
 	size_t copied, n_sz;
 
@@ -59,7 +62,11 @@ static void atmel_ecdh_done(struct atmel_i2c_work_data *work_data, void *areq,
 		goto free_work_data;
 
 	/* might want less than we've got */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
+	n_sz = min_t(size_t, ATMEL_ECC_NIST_P256_N_SIZE, req->dst_len);
+#else
 	n_sz = min_t(size_t, ctx->n_sz, req->dst_len);
+#endif
 
 	/* copy the shared secret */
 	copied = sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, n_sz),
@@ -73,6 +80,7 @@ free_work_data:
 	kpp_request_complete(req, status);
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
 static unsigned int atmel_ecdh_supported_curve(unsigned int curve_id)
 {
 	if (curve_id == ECC_CURVE_NIST_P256)
@@ -80,6 +88,7 @@ static unsigned int atmel_ecdh_supported_curve(unsigned int curve_id)
 
 	return 0;
 }
+#endif
 
 /*
  * A random private key is generated and stored in the device. The device
@@ -104,8 +113,12 @@ static int atmel_ecdh_set_secret(struct crypto_kpp *tfm, const void *buf,
 		return -EINVAL;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
+	if (params.key_size) {
+#else
 	ctx->n_sz = atmel_ecdh_supported_curve(params.curve_id);
 	if (!ctx->n_sz || params.key_size) {
+#endif
 		/* fallback to ecdh software implementation */
 		ctx->do_fallback = true;
 		return crypto_kpp_set_secret(ctx->fallback, buf, len);
@@ -125,7 +138,9 @@ static int atmel_ecdh_set_secret(struct crypto_kpp *tfm, const void *buf,
 		goto free_cmd;
 
 	ctx->do_fallback = false;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 13, 0)
 	ctx->curve_id = params.curve_id;
+#endif
 
 	atmel_i2c_init_genkey_cmd(cmd, DATA_SLOT_2);
 
@@ -323,13 +338,21 @@ static struct kpp_alg atmel_ecdh = {
 	},
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int atmel_ecc_probe(struct i2c_client *client)
+#else
 static int atmel_ecc_probe(struct i2c_client *client,
 			   const struct i2c_device_id *id)
+#endif
 {
 	struct atmel_i2c_client_priv *i2c_priv;
 	int ret;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+	ret = atmel_i2c_probe(client, NULL);
+#else
 	ret = atmel_i2c_probe(client, id);
+#endif
 	if (ret)
 		return ret;
 
@@ -355,14 +378,22 @@ static int atmel_ecc_probe(struct i2c_client *client,
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void atmel_ecc_remove(struct i2c_client *client)
+#else
 static int atmel_ecc_remove(struct i2c_client *client)
+#endif
 {
 	struct atmel_i2c_client_priv *i2c_priv = i2c_get_clientdata(client);
 
 	/* Return EBUSY if i2c client already allocated. */
 	if (atomic_read(&i2c_priv->tfm_count)) {
 		dev_err(&client->dev, "Device is busy\n");
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+		return;
+#else
 		return -EBUSY;
+#endif
 	}
 
 	crypto_unregister_kpp(&atmel_ecdh);
@@ -371,7 +402,9 @@ static int atmel_ecc_remove(struct i2c_client *client)
 	list_del(&i2c_priv->i2c_client_list_node);
 	spin_unlock(&driver_data.i2c_list_lock);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 #ifdef CONFIG_OF
@@ -410,7 +443,15 @@ static int __init atmel_ecc_init(void)
 
 static void __exit atmel_ecc_exit(void)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+	/* flush_scheduled_work() is deprecated since 5.19 and raises a
+	 * compile-time warning; __flush_workqueue(system_wq) is what it
+	 * expands to.
+	 */
+	__flush_workqueue(system_wq);
+#else
 	flush_scheduled_work();
+#endif
 	i2c_del_driver(&atmel_ecc_driver);
 }
 

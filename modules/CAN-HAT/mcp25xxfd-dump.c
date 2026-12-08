@@ -6,6 +6,7 @@
 //                          Marc Kleine-Budde <kernel@pengutronix.de>
 //
 
+#include <linux/version.h>
 #include <linux/bitfield.h>
 #include <linux/kernel.h>
 
@@ -386,7 +387,11 @@ static void mcp25xxfd_dump_ram_fifo_obj_data(const struct mcp25xxfd_priv *priv, 
 	int i;
 	u8 len;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+	len = can_fd_dlc2len(dlc);
+#else
 	len = can_dlc2len(get_canfd_dlc(dlc));
+#endif
 
 	if (!len) {
 		pr_info("%16s = -none-\n", "data");

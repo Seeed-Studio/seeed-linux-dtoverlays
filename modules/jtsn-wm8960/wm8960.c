@@ -9,7 +9,7 @@
  * it under the terms of the GNU General Public License version 2 as
  * published by the Free Software Foundation.
  */
-//#define DEBUG 1
+
 #include <linux/module.h>
 #include <linux/moduleparam.h>
 #include <linux/init.h>
@@ -25,16 +25,9 @@
 #include <sound/initval.h>
 #include <sound/tlv.h>
 #include <sound/wm8960.h>
+#include "sound-compatible-4.18.h"
 
 #include "wm8960.h"
-
-#ifdef DEBUG
-#undef pr_fmt
-#define pr_fmt(fmt)     KBUILD_MODNAME ": %s:%d: " fmt, __func__, __LINE__
-#else
-#undef pr_info
-#define pr_info(...)
-#endif
 
 /* R25 - Power 1 */
 #define WM8960_VMID_MASK 0x180
@@ -74,7 +67,7 @@ static const struct reg_default wm8960_reg_defaults[] = {
 	{  0x6, 0x0000 },
 	{  0x7, 0x000a },
 	{  0x8, 0x01c0 },
-	{  0x9, 0x0040 }, /* ADCLRC/GPIO1 as GPIO pin */
+	{  0x9, 0x0000 },
 	{  0xa, 0x00ff },
 	{  0xb, 0x00ff },
 
@@ -234,10 +227,11 @@ static const DECLARE_TLV_DB_SCALE(dac_tlv, -12750, 50, 1);
 static const DECLARE_TLV_DB_SCALE(bypass_tlv, -2100, 300, 0);
 static const DECLARE_TLV_DB_SCALE(out_tlv, -12100, 100, 1);
 static const DECLARE_TLV_DB_SCALE(lineinboost_tlv, -1500, 300, 1);
-static const SNDRV_CTL_TLVD_DECLARE_DB_RANGE(micboost_tlv,
+static const DECLARE_TLV_DB_RANGE(micboost_tlv,
 	0, 1, TLV_DB_SCALE_ITEM(0, 1300, 0),
 	2, 3, TLV_DB_SCALE_ITEM(2000, 900, 0),
 );
+		
 
 static const struct snd_kcontrol_new wm8960_snd_controls[] = {
 SOC_DOUBLE_R_TLV("Capture Volume", WM8960_LINVOL, WM8960_RINVOL,
@@ -416,6 +410,7 @@ SND_SOC_DAPM_PGA("OUT3 VMID", WM8960_POWER2, 1, 0, NULL, 0),
 };
 
 static const struct snd_soc_dapm_route audio_paths[] = {
+	{ "Left Boost Mixer", NULL , "MICB"},
 	{ "Left Boost Mixer", "LINPUT1 Switch", "LINPUT1" },
 	{ "Left Boost Mixer", "LINPUT2 Switch", "LINPUT2" },
 	{ "Left Boost Mixer", "LINPUT3 Switch", "LINPUT3" },
@@ -425,6 +420,7 @@ static const struct snd_soc_dapm_route audio_paths[] = {
 	{ "Left Input Mixer", NULL, "LINPUT2" },
 	{ "Left Input Mixer", NULL, "LINPUT3" },
 
+	{ "Right Boost Mixer", NULL , "MICB"},
 	{ "Right Boost Mixer", "RINPUT1 Switch", "RINPUT1" },
 	{ "Right Boost Mixer", "RINPUT2 Switch", "RINPUT2" },
 	{ "Right Boost Mixer", "RINPUT3 Switch", "RINPUT3" },
@@ -438,7 +434,7 @@ static const struct snd_soc_dapm_route audio_paths[] = {
 	{ "Right ADC", NULL, "Right Input Mixer" },
 
 	{ "Left Output Mixer", "LINPUT3 Switch", "LINPUT3" },
-	{ "Left Output Mixer", "Boost Bypass Switch", "Left Boost Mixer" },
+	{ "Left Output Mixer", "Boost Bypass Switch", "Left Boost Mixer" }, 
 	{ "Left Output Mixer", "PCM Playback Switch", "Left DAC" },
 
 	{ "Right Output Mixer", "RINPUT3 Switch", "RINPUT3" },
@@ -512,7 +508,11 @@ static int wm8960_add_widgets(struct snd_soc_codec *codec)
 	 * list each time to find the desired power state do so now
 	 * and save the result.
 	 */
+	#if __NO_SND_SOC_CODEC_DRV
+	list_for_each_entry(w, &codec->card->widgets, list) {
+	#else
 	list_for_each_entry(w, &codec->component.card->widgets, list) {
+	#endif
 		if (w->dapm != dapm)
 			continue;
 		if (strcmp(w->name, "LOUT1 PGA") == 0)
@@ -532,7 +532,6 @@ static int wm8960_set_dai_fmt(struct snd_soc_dai *codec_dai,
 	struct snd_soc_codec *codec = codec_dai->codec;
 	u16 iface = 0;
 
-	pr_info();
 	/* set master/slave audio interface */
 	switch (fmt & SND_SOC_DAIFMT_MASTER_MASK) {
 	case SND_SOC_DAIFMT_CBM_CFM:
@@ -623,7 +622,7 @@ static int wm8960_configure_clocking(struct snd_soc_codec *codec)
 	if (!(iface1 & (1<<6))) {
 		dev_dbg(codec->dev,
 			"Codec is slave mode, no need to configure clock\n");
-		return 0;
+		//return 0;
 	}
 
 	if (wm8960->clk_id != WM8960_SYSCLK_MCLK && !wm8960->freq_in) {
@@ -634,6 +633,9 @@ static int wm8960_configure_clocking(struct snd_soc_codec *codec)
 	freq_in = wm8960->freq_in;
 	bclk = wm8960->bclk;
 	lrclk = wm8960->lrclk;
+
+	//printk("clk_id %d freq_in: %d bclk: %d  lrclk: %d\n",wm8960->clk_id ,freq_in, bclk,lrclk);
+
 	/*
 	 * If it's sysclk auto mode, check if the MCLK can provide sysclk or
 	 * not. If MCLK can provide sysclk, using MCLK to provide sysclk
@@ -669,12 +671,11 @@ static int wm8960_configure_clocking(struct snd_soc_codec *codec)
 			if (j != ARRAY_SIZE(dac_divs))
 				break;
 		}
-		pr_info(" wm8960_configure_sysclk1 i = %d, j = %d, k = %d\n",
-				i, j, k);
+
 		if (i != ARRAY_SIZE(sysclk_divs)) {
 			goto configure_clock;
 		} else if (wm8960->clk_id != WM8960_SYSCLK_AUTO) {
-			dev_err(codec->dev, "failed to configure clock Not SYSCLK_PLL\n");
+			dev_err(codec->dev, "failed to configure clock\n");
 			return -EINVAL;
 		}
 	}
@@ -703,10 +704,8 @@ static int wm8960_configure_clocking(struct snd_soc_codec *codec)
 			break;
 	}
 
-	pr_info(" wm8960_configure_sysclk2 i = %d, j = %d, k = %d\n",
-			i, j, k);
 	if (i == ARRAY_SIZE(sysclk_divs)) {
-		dev_err(codec->dev, "failed to configure clock with SYSCLK_PLL\n");
+		dev_err(codec->dev, "failed to configure clock\n");
 		return -EINVAL;
 	}
 
@@ -734,8 +733,6 @@ static int wm8960_hw_params(struct snd_pcm_substream *substream,
 	bool tx = substream->stream == SNDRV_PCM_STREAM_PLAYBACK;
 	int i;
 
-	pr_info();
-
 	wm8960->bclk = snd_soc_params_to_bclk(params);
 	if (params_channels(params) == 1)
 		wm8960->bclk *= 2;
@@ -756,6 +753,7 @@ static int wm8960_hw_params(struct snd_pcm_substream *substream,
 			iface |= 0x000c;
 			break;
 		}
+		fallthrough;
 	default:
 		dev_err(codec->dev, "unsupported width %d\n",
 			params_width(params));
@@ -774,8 +772,6 @@ static int wm8960_hw_params(struct snd_pcm_substream *substream,
 						    alc_rates[i].val);
 	}
 
-	pr_info("bck = %d bit-size = %d lrclk = %d\n",
-		wm8960->bclk, params_width(params), wm8960->lrclk);
 	/* set iface */
 	snd_soc_write(codec, WM8960_IFACE1, iface);
 
@@ -795,17 +791,15 @@ static int wm8960_hw_free(struct snd_pcm_substream *substream,
 	struct wm8960_priv *wm8960 = snd_soc_codec_get_drvdata(codec);
 	bool tx = substream->stream == SNDRV_PCM_STREAM_PLAYBACK;
 
-	pr_info();
 	wm8960->is_stream_in_use[tx] = false;
 
 	return 0;
 }
 
-static int wm8960_mute(struct snd_soc_dai *dai, int mute)
+static int wm8960_mute(struct snd_soc_dai *dai, int mute, int direction)
 {
 	struct snd_soc_codec *codec = dai->codec;
 
-	pr_info();
 	if (mute)
 		snd_soc_update_bits(codec, WM8960_DACCTL1, 0x8, 0x8);
 	else
@@ -820,7 +814,6 @@ static int wm8960_set_bias_level_out3(struct snd_soc_codec *codec,
 	u16 pm2 = snd_soc_read(codec, WM8960_POWER2);
 	int ret;
 
-	pr_info();
 	switch (level) {
 	case SND_SOC_BIAS_ON:
 		break;
@@ -1030,7 +1023,6 @@ static int wm8960_set_bias_level_capless(struct snd_soc_codec *codec,
 struct _pll_div {
 	u32 pre_div:1;
 	u32 n:4;
-	u32 sysclk_div:2;
 	u32 k:24;
 };
 
@@ -1071,17 +1063,11 @@ static int pll_factors(unsigned int source, unsigned int target,
 	/* Scale up target to PLL operating frequency */
 	target *= 4;
 
-	pll_div->sysclk_div = 0;
 	Ndiv = target / source;
 	if (Ndiv < 6) {
 		source >>= 1;
 		pll_div->pre_div = 1;
 		Ndiv = target / source;
-		if (Ndiv < 6) {
-			target <<= 1;
-			pll_div->sysclk_div = 0x2;
-			Ndiv = target / source;
-		}
 	} else
 		pll_div->pre_div = 0;
 
@@ -1147,13 +1133,6 @@ static int wm8960_set_pll(struct snd_soc_codec *codec,
 	}
 	snd_soc_write(codec, WM8960_PLL1, reg);
 
-	{
-	int v = snd_soc_read(codec, WM8960_CLOCK1);
-	v &= ~(0x3 << 1);
-	v |= (pll_div.sysclk_div << 1);
-	snd_soc_write(codec, WM8960_CLOCK1, v);
-	}
-
 	/* Turn it on */
 	snd_soc_update_bits(codec, WM8960_POWER2, 0x1, 0x1);
 	msleep(250);
@@ -1165,15 +1144,14 @@ static int wm8960_set_pll(struct snd_soc_codec *codec,
 static int wm8960_set_dai_pll(struct snd_soc_dai *codec_dai, int pll_id,
 		int source, unsigned int freq_in, unsigned int freq_out)
 {
+
 	struct snd_soc_codec *codec = codec_dai->codec;
 	struct wm8960_priv *wm8960 = snd_soc_codec_get_drvdata(codec);
 
-	pr_info();
 	wm8960->freq_in = freq_in;
 
 	if (pll_id == WM8960_SYSCLK_AUTO)
 		return 0;
-
 	return wm8960_set_pll(codec, freq_in, freq_out);
 }
 
@@ -1183,7 +1161,7 @@ static int wm8960_set_dai_clkdiv(struct snd_soc_dai *codec_dai,
 	struct snd_soc_codec *codec = codec_dai->codec;
 	u16 reg;
 
-	pr_info();
+
 	switch (div_id) {
 	case WM8960_SYSCLKDIV:
 		reg = snd_soc_read(codec, WM8960_CLOCK1) & 0x1f9;
@@ -1223,13 +1201,10 @@ static int wm8960_set_bias_level(struct snd_soc_codec *codec,
 static int wm8960_set_dai_sysclk(struct snd_soc_dai *dai, int clk_id,
 					unsigned int freq, int dir)
 {
+
 	struct snd_soc_codec *codec = dai->codec;
 	struct wm8960_priv *wm8960 = snd_soc_codec_get_drvdata(codec);
-	unsigned osc_clk;
-
-	pr_info("clkid = %d freq = %u dir = %d\n", clk_id, freq, dir);
-
-	osc_clk = clk_get_rate(wm8960->mclk);
+	clk_id = WM8960_SYSCLK_PLL;
 
 	switch (clk_id) {
 	case WM8960_SYSCLK_MCLK:
@@ -1239,13 +1214,13 @@ static int wm8960_set_dai_sysclk(struct snd_soc_dai *dai, int clk_id,
 	case WM8960_SYSCLK_PLL:
 		snd_soc_update_bits(codec, WM8960_CLOCK1,
 					0x1, WM8960_SYSCLK_PLL);
+		break;
 	case WM8960_SYSCLK_AUTO:
-		wm8960_set_dai_pll(dai, clk_id, 0, osc_clk, freq);
 		break;
 	default:
 		return -EINVAL;
 	}
-
+	wm8960->freq_in = 24000000;
 	wm8960->sysclk = freq;
 	wm8960->clk_id = clk_id;
 
@@ -1261,11 +1236,12 @@ static int wm8960_set_dai_sysclk(struct snd_soc_dai *dai, int clk_id,
 static const struct snd_soc_dai_ops wm8960_dai_ops = {
 	.hw_params = wm8960_hw_params,
 	.hw_free = wm8960_hw_free,
-	.digital_mute = wm8960_mute,
+	.mute_stream = wm8960_mute,
 	.set_fmt = wm8960_set_dai_fmt,
 	.set_clkdiv = wm8960_set_dai_clkdiv,
 	.set_pll = wm8960_set_dai_pll,
 	.set_sysclk = wm8960_set_dai_sysclk,
+	.no_capture_mute = 1,
 };
 
 static struct snd_soc_dai_driver wm8960_dai = {
@@ -1283,7 +1259,11 @@ static struct snd_soc_dai_driver wm8960_dai = {
 		.rates = WM8960_RATES,
 		.formats = WM8960_FORMATS,},
 	.ops = &wm8960_dai_ops,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,12,0)
+	.symmetric_rate = 1,
+#else
 	.symmetric_rates = 1,
+#endif
 };
 
 static int wm8960_probe(struct snd_soc_codec *codec)
@@ -1306,7 +1286,15 @@ static int wm8960_probe(struct snd_soc_codec *codec)
 static const struct snd_soc_codec_driver soc_codec_dev_wm8960 = {
 	.probe =	wm8960_probe,
 	.set_bias_level = wm8960_set_bias_level,
-	.suspend_bias_off = true,
+	.suspend_bias_off	= true,
+	#if __NO_SND_SOC_CODEC_DRV
+	.idle_bias_on		= 1,
+	.use_pmdown_time	= 1,
+	.endianness		= 1,
+	#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 10, 0)
+	.non_legacy_dai_naming	= 1,
+	#endif
+	#endif
 };
 
 static const struct regmap_config wm8960_regmap = {
@@ -1333,8 +1321,12 @@ static void wm8960_set_pdata_from_of(struct i2c_client *i2c,
 		pdata->shared_lrclk = true;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int wm8960_i2c_probe(struct i2c_client *i2c)
+#else
 static int wm8960_i2c_probe(struct i2c_client *i2c,
 			    const struct i2c_device_id *id)
+#endif
 {
 	struct wm8960_data *pdata = dev_get_platdata(&i2c->dev);
 	struct wm8960_priv *wm8960;
@@ -1345,7 +1337,10 @@ static int wm8960_i2c_probe(struct i2c_client *i2c,
 	if (wm8960 == NULL)
 		return -ENOMEM;
 
+	wm8960->clk_id = WM8960_SYSCLK_PLL;
+
 	wm8960->mclk = devm_clk_get(&i2c->dev, "mclk");
+
 	if (IS_ERR(wm8960->mclk)) {
 		if (PTR_ERR(wm8960->mclk) == -EPROBE_DEFER)
 			return -EPROBE_DEFER;
@@ -1396,11 +1391,18 @@ static int wm8960_i2c_probe(struct i2c_client *i2c,
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void wm8960_i2c_remove(struct i2c_client *client)
+{
+	snd_soc_unregister_codec(&client->dev);
+}
+#else
 static int wm8960_i2c_remove(struct i2c_client *client)
 {
 	snd_soc_unregister_codec(&client->dev);
 	return 0;
 }
+#endif
 
 static const struct i2c_device_id wm8960_i2c_id[] = {
 	{ "wm8960", 0 },

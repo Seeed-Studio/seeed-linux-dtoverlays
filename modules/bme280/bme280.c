@@ -22,7 +22,8 @@
  *
  * */
 
-#include <linux/module.h> 
+#include <linux/version.h>
+#include <linux/module.h>
 #include <linux/i2c.h>
 #include "bme280.h"
 #include <linux/fs.h>
@@ -414,7 +415,11 @@ static struct file_operations fops = {
  *  -Configures device
  *  -Registers char device for user space communication
  * */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int bme280_probe(struct i2c_client *client){
+#else
 static int bme280_probe(struct i2c_client *client, const struct i2c_device_id *id){
+#endif
 	
 	int tmp, client_id;
 	struct i2c_adapter *adapter;
@@ -469,10 +474,16 @@ err_out2:
 	return tmp;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void bme280_remove(struct i2c_client *client){
+#else
 static int bme280_remove(struct i2c_client *client){
+#endif
 	/* Unregister char device */
 	unregister_chrdev_region(device_numbers, 1);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 static struct i2c_device_id bme280_idtable[] = {

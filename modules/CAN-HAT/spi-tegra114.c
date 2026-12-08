@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <linux/version.h>
 #include <linux/clk.h>
 #include <linux/completion.h>
 #include <linux/delay.h>
@@ -2080,7 +2081,11 @@ exit_free_master:
 	return ret;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void tegra_spi_remove(struct platform_device *pdev)
+#else
 static int tegra_spi_remove(struct platform_device *pdev)
+#endif
 {
 	struct spi_master *master = platform_get_drvdata(pdev);
 	struct tegra_spi_data	*tspi = spi_master_get_devdata(master);
@@ -2102,7 +2107,9 @@ static int tegra_spi_remove(struct platform_device *pdev)
 	if (tspi->clock_always_on)
 		clk_disable_unprepare(tspi->clk);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 #ifdef CONFIG_PM_SLEEP
