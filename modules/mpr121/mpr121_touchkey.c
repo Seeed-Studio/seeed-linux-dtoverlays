@@ -16,6 +16,7 @@
 #include <linux/i2c.h>
 #include <linux/input.h>
 #include <linux/interrupt.h>
+#include <linux/version.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/pm.h>
@@ -254,8 +255,12 @@ err_i2c_write:
 
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int mpr_touchkey_probe(struct i2c_client *client)
+#else
 static int mpr_touchkey_probe(struct i2c_client *client,
 			      const struct i2c_device_id *id)
+#endif
 {
 	struct device *dev = &client->dev;
 	struct regulator *vdd_supply;
@@ -346,7 +351,11 @@ static int mpr_touchkey_probe(struct i2c_client *client,
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void mpr_touchkey_remove(struct i2c_client *client)
+#else
 static int mpr_touchkey_remove(struct i2c_client *client)
+#endif
 {
 	struct mpr121_touchkey *mpr121 = i2c_get_clientdata(client);
 	if (!client->irq) {
@@ -357,7 +366,9 @@ static int mpr_touchkey_remove(struct i2c_client *client)
 	input_unregister_device(mpr121->input_dev);
 	kfree(mpr121);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 

@@ -103,7 +103,7 @@ static int hcsr04_measure_range(
 	const long speed_sound_mms = 340270;
 
 	ktime_t elapsed_kt;          /* used to store elapsed time */
-	struct timeval elapsed_tv;   /* elapsed time as timeval */
+	u64 elapsed_ns = 0;          /* elapsed time in nanoseconds */
 	int irq = 0;                 /* the IRQ number */
 	int range_complete = 0;      /* indicates successful range finding */
 
@@ -173,24 +173,24 @@ static int hcsr04_measure_range(
 	if ( range_complete ) {
 		/* Calculate pulse length */
 		elapsed_kt = ktime_sub( hc->time_stamp[1], hc->time_stamp[0] );
-		elapsed_tv = ktime_to_timeval( elapsed_kt );
+		elapsed_ns = ktime_to_ns( elapsed_kt );
 	}
 
 	/* Release the mutex */
 	mutex_unlock( &hc->lock );
 
 	if ( range_complete ) {
-		/* Return the time period in microseconds. We ignore the tv_sec,
-		 * because the maximum delay should be less than 60ms
+		/* Return the time period in microseconds. The maximum delay
+		 * should be less than 60ms
 		 */
 		if ( us != NULL )
-			*us = elapsed_tv.tv_usec;
+			*us = elapsed_ns / NSEC_PER_USEC;
 
 		/* Return the distance, based on speed of sound and the elapsed
 		 * time in microseconds.
 		 */
 		if ( mm != NULL )
-			*mm = elapsed_tv.tv_usec * (speed_sound_mms / 10) / 200000/*0*/;
+			*mm = (elapsed_ns / NSEC_PER_USEC) * (speed_sound_mms / 10) / 200000/*0*/;
 
 		/* Success */
 		return 1;
@@ -313,11 +313,11 @@ static int hcsr04_probe(struct platform_device* pdev)
 	struct device *dev = &pdev->dev;
 	struct hcsr04 *hcsr04;
 	struct iio_dev *iio;
-	int ret = -1;
 	int trig = 0;
 	int echo = 0;
 
 	#ifdef CONFIG_OF
+	int ret = -1;
 	struct device_node *node = dev->of_node;
 
 	if (node) {
@@ -375,7 +375,11 @@ static int hcsr04_probe(struct platform_device* pdev)
 /*---------------------------------------------------------------------------*/
 
 /* device removing function */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void hcsr04_remove(struct platform_device* pdev)
+#else
 static int hcsr04_remove(struct platform_device* pdev)
+#endif
 {
 	struct iio_dev *iio = platform_get_drvdata(pdev);
 	struct hcsr04 *hcsr04 = iio_priv(iio);
@@ -384,7 +388,9 @@ static int hcsr04_remove(struct platform_device* pdev)
 	hcsr04_gpio_free(hcsr04);
 
 	iio_device_unregister(iio);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 /*---------------------------------------------------------------------------*/

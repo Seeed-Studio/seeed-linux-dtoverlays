@@ -7,6 +7,7 @@
  * Licensed under the GPL-2 or later.
  */
 
+#include <linux/version.h>
 #include <linux/input.h>	/* BUS_I2C */
 #include <linux/i2c.h>
 #include <linux/module.h>
@@ -74,8 +75,12 @@ static const struct adxl34x_bus_ops adxl34x_i2c_bops = {
 	.read_block	= adxl34x_i2c_read_block,
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int adxl34x_i2c_probe(struct i2c_client *client)
+#else
 static int adxl34x_i2c_probe(struct i2c_client *client,
 				       const struct i2c_device_id *id)
+#endif
 {
 	struct adxl34x *ac;
 	int error;
@@ -99,12 +104,21 @@ static int adxl34x_i2c_probe(struct i2c_client *client,
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void adxl34x_i2c_remove(struct i2c_client *client)
+{
+	struct adxl34x *ac = i2c_get_clientdata(client);
+
+	adxl34x_remove(ac);
+}
+#else
 static int adxl34x_i2c_remove(struct i2c_client *client)
 {
 	struct adxl34x *ac = i2c_get_clientdata(client);
 
 	return adxl34x_remove(ac);
 }
+#endif
 
 static int __maybe_unused adxl34x_i2c_suspend(struct device *dev)
 {

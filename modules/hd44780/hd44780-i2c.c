@@ -22,6 +22,7 @@
  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA
  * 02110-1301 USA
  */
+#include <linux/version.h>
 #include <linux/module.h>
 #include <linux/fs.h>
 #include <linux/printk.h>
@@ -221,7 +222,11 @@ static struct file_operations fops = {
 	.write = hd44780_file_write,
 };
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int hd44780_probe(struct i2c_client *client)
+#else
 static int hd44780_probe(struct i2c_client *client, const struct i2c_device_id *id)
+#endif
 {
 	dev_t devt;
 	struct hd44780 *lcd;
@@ -298,7 +303,11 @@ static struct hd44780 * get_hd44780_by_i2c_client(struct i2c_client *i2c_client)
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void hd44780_remove(struct i2c_client *client)
+#else
 static int hd44780_remove(struct i2c_client *client)
+#endif
 {
 	struct hd44780 *lcd;
 	lcd = get_hd44780_by_i2c_client(client);
@@ -310,8 +319,10 @@ static int hd44780_remove(struct i2c_client *client)
 	spin_unlock(&hd44780_list_lock);
 
 	kfree(lcd);
-	
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 static const struct i2c_device_id hd44780_id[] = {
@@ -340,7 +351,11 @@ static int __init hd44780_mod_init(void)
 		return ret;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+	hd44780_class = class_create(CLASS_NAME);
+#else
 	hd44780_class = class_create(THIS_MODULE, CLASS_NAME);
+#endif
 	if (IS_ERR(hd44780_class)) {
 		ret = PTR_ERR(hd44780_class);
 		pr_warn("Can't create %s class\n", CLASS_NAME);

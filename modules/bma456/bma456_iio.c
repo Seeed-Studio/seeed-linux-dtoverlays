@@ -5,6 +5,7 @@
  * Copyright 2020 Zhangqun Ming <north_sea@qq.com>
  */
 
+#include <linux/version.h>
 #include "bma456.h"
 
 
@@ -91,8 +92,12 @@ static const struct iio_enum bma456_power_mode_enum = {
 	.set = bma456_set_power_mode,
 };
 static const struct iio_chan_spec_ext_info bma456_ext_info[] = {
-	IIO_ENUM("power_mode", true, &bma456_power_mode_enum),
+	IIO_ENUM("power_mode", IIO_SHARED_BY_TYPE, &bma456_power_mode_enum),
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 17, 0)
+	IIO_ENUM_AVAILABLE("power_mode", IIO_SHARED_BY_TYPE, &bma456_power_mode_enum),
+#else
 	IIO_ENUM_AVAILABLE("power_mode", &bma456_power_mode_enum),
+#endif
 	IIO_MOUNT_MATRIX(IIO_SHARED_BY_DIR, bma456_accel_get_mount_matrix),
 	{ }
 };
@@ -649,7 +654,11 @@ int bma456_iio_init(struct device *dev, struct bma456_data *data, const char *na
 	int ret = 0;
 	struct iio_dev *indio_dev;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 14, 0)
+	ret = iio_read_mount_matrix(dev, &data->orientation);
+#else
 	ret = iio_read_mount_matrix(dev, "mount-matrix", &data->orientation);
+#endif
 	if (ret < 0) {
 		dev_err(dev, "iio_read_mount_matrix:%d\n", ret);
 		return ret;

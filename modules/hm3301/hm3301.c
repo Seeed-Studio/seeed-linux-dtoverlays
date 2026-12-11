@@ -7,7 +7,14 @@
  * I2C slave address: 0x40
  */
 
+#include <linux/version.h>
+
+/* asm/unaligned.h was replaced by linux/unaligned.h in v6.12 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/unaligned.h>
+#else
 #include <asm/unaligned.h>
+#endif
 #include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/iio/buffer.h>
@@ -133,7 +140,7 @@ static int hm3301_do_cmd(struct hm3301_state *state, u16 cmd, u8 *data, int size
 
 static int hm3301_do_meas(struct hm3301_state *state, s32 *data, int size)
 {
-	int i, ret;
+	int i, a, ret;
 	u8 tmp[32];
 
 	if (state->state == RESET) {
@@ -164,8 +171,7 @@ static int hm3301_do_meas(struct hm3301_state *state, s32 *data, int size)
 	if (ret)
 		return ret;
 
-        int a;
-        for (i = 0; i < size; i++) {
+	for (i = 0; i < size; i++) {
 	    for (a = 2; a< (size+2); a++)
 		{
 	            u16 value = 0;
@@ -403,7 +409,6 @@ static int hm3301_probe(struct i2c_client *client)
 {
 	struct iio_dev *indio_dev;
 	struct hm3301_state *state;
-	u8 buf[32];
 	int ret;
 
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_I2C))
@@ -455,7 +460,11 @@ static struct i2c_driver hm3301_driver = {
 		.of_match_table = hm3301_of_match,
 	},
 	.id_table = hm3301_id,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+	.probe = hm3301_probe,
+#else
 	.probe_new = hm3301_probe,
+#endif
 };
 module_i2c_driver(hm3301_driver);
 

@@ -7,6 +7,7 @@
  * BMA456: 7-bit I2C slave address 0x19
  */
 
+#include <linux/version.h>
 #include "bma456.h"
 
 
@@ -45,8 +46,15 @@ static void bma_delay_us(uint32_t period, void *intf_ptr)
 
 
 /* probe */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int bma456_i2c_probe(struct i2c_client *client)
+#else
 static int bma456_i2c_probe(struct i2c_client *client, const struct i2c_device_id *id)
+#endif
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+	const struct i2c_device_id *id = i2c_client_get_device_id(client);
+#endif
 	struct bma456_data *data;
 	int ret = 0;
 
@@ -96,7 +104,11 @@ static int bma456_i2c_probe(struct i2c_client *client, const struct i2c_device_i
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void bma456_i2c_remove(struct i2c_client *client)
+#else
 static int bma456_i2c_remove(struct i2c_client *client)
+#endif
 {
 	struct bma456_data *data = (struct bma456_data *)i2c_get_clientdata(client);
 
@@ -106,7 +118,9 @@ static int bma456_i2c_remove(struct i2c_client *client)
 	bma456_iio_deinit(data);
 	bma456_remove(data);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 static const struct i2c_device_id bma456_ids[] = {

@@ -18,6 +18,7 @@
  * Release Date: 2017/10/26
  */
 
+#include <linux/version.h>
 #include <linux/irq.h>
 #include <linux/platform_device.h>
 #include <linux/pinctrl/consumer.h>
@@ -338,7 +339,7 @@ static int gtp_gesture_handler(struct goodix_ts_data *ts)
  * pen event id fixed with 9 and set tool type TOOL_PEN
  *
  */
-u8 gtp_get_points(struct goodix_ts_data *ts, struct goodix_point_t *points,
+static u8 gtp_get_points(struct goodix_ts_data *ts, struct goodix_point_t *points,
 		  u8 *key_value)
 {
 	int ret;
@@ -438,7 +439,7 @@ exit_get_point:
 	return finger_state;
 }
 
-void gtp_type_a_report(struct goodix_ts_data *ts, u8 touch_num,
+static void gtp_type_a_report(struct goodix_ts_data *ts, u8 touch_num,
 			struct goodix_point_t *points)
 {
 	int i;
@@ -496,7 +497,7 @@ void gtp_type_a_report(struct goodix_ts_data *ts, u8 touch_num,
 	input_sync(ts->input_dev);
 }
 
-void gtp_mt_slot_report(struct goodix_ts_data *ts, u8 touch_num,
+static void gtp_mt_slot_report(struct goodix_ts_data *ts, u8 touch_num,
 			struct goodix_point_t *points)
 {
 	int i;
@@ -861,7 +862,6 @@ static int gtp_find_vaild_cfg_data(struct goodix_ts_data *ts)
 	/* if defined CONFIG_OF, parse config data from dtsi
 	 * else parse config data form header file.
 	 */
-	cfg->length = 0;
 
 #ifndef	CONFIG_OF
 	u8 cfg_info_group0[] = CTP_CFG_GROUP0;
@@ -886,6 +886,7 @@ static int gtp_find_vaild_cfg_data(struct goodix_ts_data *ts)
 		cfg_info_len[0], cfg_info_len[1], cfg_info_len[2],
 		cfg_info_len[3], cfg_info_len[4], cfg_info_len[5]);
 #endif
+	cfg->length = 0;
 
 	/* read sensor id */
 	ret = gtp_i2c_read_dbl_check(ts->client, GTP_REG_SENSOR_ID,
@@ -1078,11 +1079,18 @@ static ssize_t gtp_config_write_proc(struct file *filp,
 	return count;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 6, 0)
+static const struct proc_ops config_proc_ops = {
+	.proc_read = gtp_config_read_proc,
+	.proc_write = gtp_config_write_proc,
+};
+#else
 static const struct file_operations config_proc_ops = {
 	.owner = THIS_MODULE,
 	.read = gtp_config_read_proc,
 	.write = gtp_config_write_proc,
 };
+#endif
 
 static ssize_t gtp_workmode_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
@@ -1110,7 +1118,7 @@ static ssize_t gtp_dofwupdate_store(struct device *dev,
 		goto exit;
 	}
 
-	strlcpy(update_file_name, buf, count);
+	strscpy(update_file_name, buf, count);
 
 	ts->force_update = true;
 	retval = gup_update_proc(update_file_name);
@@ -1294,7 +1302,7 @@ static int gtp_i2c_test(struct i2c_client *client)
 	return -EAGAIN;
 }
 
-static int gtp_pinctrl_init(struct goodix_ts_data *ts)
+static int __maybe_unused gtp_pinctrl_init(struct goodix_ts_data *ts)
 {
 	struct goodix_pinctrl *pinctrl = &ts->pinctrl;
 
@@ -1350,7 +1358,7 @@ static void gtp_pinctrl_deinit(struct goodix_ts_data *ts)
 		devm_pinctrl_put(ts->pinctrl.pinctrl);
 }
 
-static int gtp_request_io_port(struct goodix_ts_data *ts)
+static int __maybe_unused gtp_request_io_port(struct goodix_ts_data *ts)
 {
 	int ret = 0;
 
@@ -1788,7 +1796,7 @@ err_set_vtg_vcc_i2c:
 	return ret;
 }
 
-static int gtp_power_init(struct goodix_ts_data *ts)
+static int __maybe_unused gtp_power_init(struct goodix_ts_data *ts)
 {
 	int ret;
 
@@ -1821,7 +1829,7 @@ static int gtp_power_deinit(struct goodix_ts_data *ts)
 	return 0;
 }
 
-void gtp_shutdown(struct i2c_client *client)
+static void gtp_shutdown(struct i2c_client *client)
 {
 	struct goodix_ts_data *data = i2c_get_clientdata(client);
 
@@ -1834,7 +1842,11 @@ void gtp_shutdown(struct i2c_client *client)
 	return;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int gtp_probe(struct i2c_client *client)
+#else
 static int gtp_probe(struct i2c_client *client, const struct i2c_device_id *id)
+#endif
 {
 	int ret = -1;
 	struct goodix_ts_data *ts;
@@ -1999,12 +2011,12 @@ exit_free_io_port:
 		gpio_free(ts->pdata->rst_gpio);
 	if (gpio_is_valid(ts->pdata->irq_gpio))
 		gpio_free(ts->pdata->irq_gpio);
-exit_power_off:
 	gtp_power_off(ts);
 	gtp_pinctrl_deinit(ts);
-exit_deinit_power:
 	gtp_power_deinit(ts);
+#if defined(CONFIG_OF)
 exit_free_client_data:
+#endif
 	devm_kfree(&client->dev, pdata);
 	devm_kfree(&client->dev, ts);
 	i2c_set_clientdata(client, NULL);
@@ -2013,7 +2025,11 @@ exit_free_client_data:
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void gtp_drv_remove(struct i2c_client *client)
+#else
 static int gtp_drv_remove(struct i2c_client *client)
+#endif
 {
 	struct goodix_ts_data *ts = i2c_get_clientdata(client);
 
@@ -2053,7 +2069,9 @@ static int gtp_drv_remove(struct i2c_client *client)
 	devm_kfree(&client->dev, ts->pdata);
 	devm_kfree(&client->dev, ts);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
 	return 0;
+#endif
 }
 
 static void gtp_suspend(struct goodix_ts_data *ts)
@@ -2257,7 +2275,7 @@ static void gtp_late_resume(struct early_suspend *h)
 
 static int gtp_register_powermanager(struct goodix_ts_data *ts)
 {
-	int ret;
+	int ret = 0;
 #if defined(CONFIG_FB)
 	INIT_WORK(&ts->fb_notify_work, fb_notify_resume_work);
 	ts->notifier.notifier_call = gtp_fb_notifier_callback;
@@ -2379,7 +2397,7 @@ static void gtp_esd_check_func(struct work_struct *work)
 	}
 }
 
-static int gtp_esd_init(struct goodix_ts_data *ts)
+static int __maybe_unused gtp_esd_init(struct goodix_ts_data *ts)
 {
 	struct goodix_ts_esd *ts_esd = &ts->ts_esd;
 

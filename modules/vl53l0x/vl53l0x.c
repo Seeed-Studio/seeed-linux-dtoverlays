@@ -23,6 +23,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <linux/version.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -1916,7 +1917,7 @@ VL53L0X_Error VL53L0X_PollingDelay(VL53L0X_DEV Dev)
 /**************************************************************************************************************/
 /**************************************************************************************************************/
 
-VL53L0X_Error VL53L0X_check_part_used(VL53L0X_DEV Dev,
+static VL53L0X_Error VL53L0X_check_part_used(VL53L0X_DEV Dev,
 		uint8_t *Revision,
 		VL53L0X_DeviceInfo_t *pVL53L0X_DeviceInfo)
 {
@@ -2473,7 +2474,7 @@ uint32_t VL53L0X_quadrature_sum(uint32_t a, uint32_t b)
 }
 
 
-VL53L0X_Error VL53L0X_device_read_strobe(VL53L0X_DEV Dev)
+static VL53L0X_Error VL53L0X_device_read_strobe(VL53L0X_DEV Dev)
 {
 	VL53L0X_Error Status = VL53L0X_ERROR_NONE;
 	uint8_t strobe;
@@ -2773,7 +2774,7 @@ VL53L0X_Error VL53L0X_get_info_from_device(VL53L0X_DEV Dev, uint8_t option)
 }
 
 
-uint32_t VL53L0X_calc_macro_period_ps(VL53L0X_DEV Dev, uint8_t vcsel_period_pclks)
+static uint32_t VL53L0X_calc_macro_period_ps(VL53L0X_DEV Dev, uint8_t vcsel_period_pclks)
 {
 	uint64_t PLL_period_ps;
 	uint32_t macro_period_vclks;
@@ -2855,7 +2856,7 @@ uint32_t VL53L0X_calc_timeout_mclks(VL53L0X_DEV Dev,
 }
 
 /* To convert register value into us */
-uint32_t VL53L0X_calc_timeout_us(VL53L0X_DEV Dev,
+static uint32_t VL53L0X_calc_timeout_us(VL53L0X_DEV Dev,
 		uint16_t timeout_period_mclks,
 		uint8_t vcsel_period_pclks)
 {
@@ -3790,7 +3791,7 @@ VL53L0X_Error VL53L0X_get_total_signal_rate(VL53L0X_DEV Dev,
 	return Status;
 }
 
-VL53L0X_Error VL53L0X_calc_dmax(
+static VL53L0X_Error VL53L0X_calc_dmax(
 	VL53L0X_DEV Dev,
 	FixPoint1616_t totalSignalRate_mcps,
 	FixPoint1616_t totalCorrSignalRate_mcps,
@@ -5642,7 +5643,7 @@ VL53L0X_Error VL53L0X_SetSequenceStepEnable(VL53L0X_DEV Dev,
 	return Status;
 }
 
-VL53L0X_Error sequence_step_enabled(VL53L0X_DEV Dev,
+static VL53L0X_Error sequence_step_enabled(VL53L0X_DEV Dev,
 	VL53L0X_SequenceStepId SequenceStepId, uint8_t SequenceConfig,
 	uint8_t *pSequenceStepEnabled)
 {
@@ -6674,7 +6675,7 @@ VL53L0X_Error VL53L0X_PerformOffsetCalibration(VL53L0X_DEV Dev,
 	return Status;
 }
 
-VL53L0X_Error VL53L0X_CheckAndLoadInterruptSettings(VL53L0X_DEV Dev,
+static VL53L0X_Error VL53L0X_CheckAndLoadInterruptSettings(VL53L0X_DEV Dev,
 	uint8_t StartNotStopFlag)
 {
 	uint8_t InterruptConfig;
@@ -7857,7 +7858,7 @@ VL53L0X_Error VL53L0X_get_offset_calibration_data_micro_meter(VL53L0X_DEV Dev,
 }
 
 
-VL53L0X_Error VL53L0X_apply_offset_adjustment(VL53L0X_DEV Dev)
+static __maybe_unused VL53L0X_Error VL53L0X_apply_offset_adjustment(VL53L0X_DEV Dev)
 {
 	VL53L0X_Error Status = VL53L0X_ERROR_NONE;
 	int32_t CorrectedOffsetMicroMeters;
@@ -7897,7 +7898,7 @@ VL53L0X_Error VL53L0X_apply_offset_adjustment(VL53L0X_DEV Dev)
 	return Status;
 }
 
-void get_next_good_spad(uint8_t goodSpadArray[], uint32_t size,
+static void get_next_good_spad(uint8_t goodSpadArray[], uint32_t size,
 			uint32_t curr, int32_t *next)
 {
 	uint32_t startIndex;
@@ -7946,7 +7947,7 @@ void get_next_good_spad(uint8_t goodSpadArray[], uint32_t size,
 }
 
 
-uint8_t is_aperture(uint32_t spadIndex)
+static uint8_t is_aperture(uint32_t spadIndex)
 {
 	/*
 	 * This function reports if a given spad index is an aperture SPAD by
@@ -7962,7 +7963,7 @@ uint8_t is_aperture(uint32_t spadIndex)
 }
 
 
-VL53L0X_Error enable_spad_bit(uint8_t spadArray[], uint32_t size,
+static VL53L0X_Error enable_spad_bit(uint8_t spadArray[], uint32_t size,
 	uint32_t spadIndex)
 {
 	VL53L0X_Error status = VL53L0X_ERROR_NONE;
@@ -7980,7 +7981,7 @@ VL53L0X_Error enable_spad_bit(uint8_t spadArray[], uint32_t size,
 	return status;
 }
 
-VL53L0X_Error count_enabled_spads(uint8_t spadArray[],
+static VL53L0X_Error count_enabled_spads(uint8_t spadArray[],
 		uint32_t byteCount, uint32_t maxSpads,
 		uint32_t *pTotalSpadsEnabled, uint8_t *pIsAperture)
 {
@@ -8038,7 +8039,7 @@ VL53L0X_Error count_enabled_spads(uint8_t spadArray[],
 	return status;
 }
 
-VL53L0X_Error set_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
+static VL53L0X_Error set_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
 {
 	VL53L0X_Error status = VL53L0X_WriteMulti(Dev,
 				VL53L0X_REG_GLOBAL_CONFIG_SPAD_ENABLES_REF_0,
@@ -8046,7 +8047,7 @@ VL53L0X_Error set_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
 	return status;
 }
 
-VL53L0X_Error get_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
+static VL53L0X_Error get_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
 {
 	VL53L0X_Error status = VL53L0X_ReadMulti(Dev,
 				VL53L0X_REG_GLOBAL_CONFIG_SPAD_ENABLES_REF_0,
@@ -8055,7 +8056,7 @@ VL53L0X_Error get_ref_spad_map(VL53L0X_DEV Dev, uint8_t *refSpadArray)
 	return status;
 }
 
-VL53L0X_Error enable_ref_spads(VL53L0X_DEV Dev,
+static VL53L0X_Error enable_ref_spads(VL53L0X_DEV Dev,
 				uint8_t apertureSpads,
 				uint8_t goodSpadArray[],
 				uint8_t spadArray[],
@@ -8127,7 +8128,7 @@ VL53L0X_Error enable_ref_spads(VL53L0X_DEV Dev,
 }
 
 
-VL53L0X_Error perform_ref_signal_measurement(VL53L0X_DEV Dev,
+static VL53L0X_Error perform_ref_signal_measurement(VL53L0X_DEV Dev,
 		uint16_t *refSignalRate)
 {
 	VL53L0X_Error status = VL53L0X_ERROR_NONE;
@@ -8573,7 +8574,7 @@ VL53L0X_Error VL53L0X_get_reference_spads(VL53L0X_DEV Dev,
 }
 
 
-VL53L0X_Error VL53L0X_perform_single_ref_calibration(VL53L0X_DEV Dev,
+static VL53L0X_Error VL53L0X_perform_single_ref_calibration(VL53L0X_DEV Dev,
 		uint8_t vhv_init_byte)
 {
 	VL53L0X_Error Status = VL53L0X_ERROR_NONE;
@@ -8596,7 +8597,7 @@ VL53L0X_Error VL53L0X_perform_single_ref_calibration(VL53L0X_DEV Dev,
 }
 
 
-VL53L0X_Error VL53L0X_ref_calibration_io(VL53L0X_DEV Dev, uint8_t read_not_write,
+static VL53L0X_Error VL53L0X_ref_calibration_io(VL53L0X_DEV Dev, uint8_t read_not_write,
 	uint8_t VhvSettings, uint8_t PhaseCal,
 	uint8_t *pVhvSettings, uint8_t *pPhaseCal,
 	const uint8_t vhv_enable, const uint8_t phase_enable)
@@ -8631,7 +8632,7 @@ VL53L0X_Error VL53L0X_ref_calibration_io(VL53L0X_DEV Dev, uint8_t read_not_write
 }
 
 
-VL53L0X_Error VL53L0X_perform_vhv_calibration(VL53L0X_DEV Dev,
+static VL53L0X_Error VL53L0X_perform_vhv_calibration(VL53L0X_DEV Dev,
 	uint8_t *pVhvSettings, const uint8_t get_data_enable,
 	const uint8_t restore_config)
 {
@@ -8886,7 +8887,7 @@ static int32_t common_init(void)
 }
 
 
-VL53L0X_Error VL53L0X_single_ranging_init(void)
+static VL53L0X_Error VL53L0X_single_ranging_init(void)
 {
 	VL53L0X_Error Status = VL53L0X_ERROR_NONE;
 	Status = VL53L0X_SetDeviceMode(pMyDevice, VL53L0X_DEVICEMODE_SINGLE_RANGING); // Setup in single ranging mode
@@ -9005,7 +9006,11 @@ static struct file_operations file_oprts = {
 };
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int vl53l0x_drv_probe(struct i2c_client *client)
+#else
 static int vl53l0x_drv_probe(struct i2c_client *client, const struct i2c_device_id *id)
+#endif
 {
 	VL53L0X_Error Status = VL53L0X_ERROR_NONE;
 	vl53l0x_client = client;
@@ -9034,7 +9039,11 @@ static int vl53l0x_drv_probe(struct i2c_client *client, const struct i2c_device_
 	}
 	printk(KERN_ALERT "Registe success,major number = %d\r\n",major);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+	vl53l0x_i2c_cls = class_create(CLASS_NAME);
+#else
 	vl53l0x_i2c_cls = class_create(THIS_MODULE,CLASS_NAME);
+#endif
 	if(IS_ERR(vl53l0x_i2c_cls)){
 		sysfs_remove_file(&vl53l0x_client->dev.kobj, &status_attr.attr);
 		unregister_chrdev(major,DEVICE_NAME);
@@ -9054,7 +9063,11 @@ static int vl53l0x_drv_probe(struct i2c_client *client, const struct i2c_device_
     	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void vl53l0x_drv_remove(struct i2c_client *client)
+#else
 static int vl53l0x_drv_remove(struct i2c_client *client)
+#endif
 {
 	sysfs_remove_file(&vl53l0x_client->dev.kobj, &status_attr.attr);
 	device_destroy(vl53l0x_i2c_cls,MKDEV(major,0));
@@ -9062,7 +9075,9 @@ static int vl53l0x_drv_remove(struct i2c_client *client)
 	class_destroy(vl53l0x_i2c_cls);
 	unregister_chrdev(major,DEVICE_NAME);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
     	return 0;
+#endif
 }
 
 
@@ -9086,7 +9101,7 @@ static struct i2c_driver vl53l0x_drv = {
 MODULE_DEVICE_TABLE(of,vl53l0x_match_table);
 
 
-int drv_init(void)
+static int drv_init(void)
 {
 	int ret = 0;
 	ret  = i2c_add_driver(&vl53l0x_drv);
@@ -9098,7 +9113,7 @@ int drv_init(void)
 }
 
 
-void drv_exit(void)
+static void drv_exit(void)
 {
 	i2c_del_driver(&vl53l0x_drv);
 	return ;

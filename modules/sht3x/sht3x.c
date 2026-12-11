@@ -23,6 +23,7 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  * THE SOFTWARE.
  */
+#include <linux/version.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -195,7 +196,11 @@ static void sht3x_dev_init(struct sht3x_dev *sht3x_info)
 }
 
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
+static int sht3x_drv_probe(struct i2c_client *client)
+#else
 static int sht3x_drv_probe(struct i2c_client *client, const struct i2c_device_id *id)
+#endif
 {
 	struct sht3x_dev *sht3x_info = NULL;
 	// printk(KERN_INFO "Probe!\n");
@@ -237,7 +242,11 @@ static int sht3x_drv_probe(struct i2c_client *client, const struct i2c_device_id
 	}
 	// printk(KERN_ALERT "Registe success,sht3x_info->major number = %d\r\n",sht3x_info->major);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0)
+	sht3x_info->sht3x_cls = class_create(sht3x_info->class_name);
+#else
 	sht3x_info->sht3x_cls = class_create(THIS_MODULE,sht3x_info->class_name);
+#endif
 	if(IS_ERR(sht3x_info->sht3x_cls)){
 		unregister_chrdev(sht3x_info->major,sht3x_info->device_name);
 		sysfs_remove_file(&sht3x_info->client->dev.kobj, &status_attr.attr);
@@ -259,7 +268,11 @@ static int sht3x_drv_probe(struct i2c_client *client, const struct i2c_device_id
     	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+static void sht3x_drv_remove(struct i2c_client *client)
+#else
 static int sht3x_drv_remove(struct i2c_client *client)
+#endif
 {
 	struct sht3x_dev *sht3x_info = NULL;
 	sht3x_info = i2c_get_clientdata(client);
@@ -270,7 +283,9 @@ static int sht3x_drv_remove(struct i2c_client *client)
 	class_destroy(sht3x_info->sht3x_cls);
 	unregister_chrdev(sht3x_info->major,sht3x_info->device_name);
 	kfree(sht3x_info);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 1, 0)
     	return 0;
+#endif
 }
 
 
@@ -299,7 +314,7 @@ static struct i2c_driver sht3x_drv = {
 MODULE_DEVICE_TABLE(of,sht3x_match_table);
 
 
-int drv_init(void)
+static int drv_init(void)
 {
 	int ret = 0;
 	ret  = i2c_add_driver(&sht3x_drv);
@@ -311,7 +326,7 @@ int drv_init(void)
 }
 
 
-void drv_exit(void)
+static void drv_exit(void)
 {
 	i2c_del_driver(&sht3x_drv);
 	return ;

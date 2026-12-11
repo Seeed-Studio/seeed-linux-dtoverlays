@@ -12,6 +12,7 @@
 // Copyright (c) 2019 Martin Sperl <kernel@martin.sperl.org>
 //
 
+#include <linux/version.h>
 #include <linux/bitfield.h>
 #include <linux/clk.h>
 #include <linux/device.h>
@@ -21,7 +22,11 @@
 #include <linux/of_device.h>
 #include <linux/pm_runtime.h>
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/unaligned.h>
+#else
 #include <asm/unaligned.h>
+#endif
 
 #include "mcp25xxfd.h"
 
@@ -93,11 +98,18 @@ static int can_rx_offload_napi_poll(struct napi_struct *napi, int quota)
 		napi_complete_done(napi, work_done);
 
 		/* Check if there was another interrupt */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+		if (!skb_queue_empty(&offload->skb_queue))
+			napi_schedule(&offload->napi);
+#else
 		if (!skb_queue_empty(&offload->skb_queue))
 			napi_reschedule(&offload->napi);
+#endif
 	}
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 19, 0)
 	can_led_event(offload->dev, CAN_LED_EVENT_RX);
+#endif
 
 	return work_done;
 }
@@ -113,7 +125,11 @@ static int can_rx_offload_init_queue(struct net_device *dev,
 	offload->skb_queue_len_max *= 4;
 	skb_queue_head_init(&offload->skb_queue);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0)
+	netif_napi_add(dev, &offload->napi, can_rx_offload_napi_poll);
+#else
 	netif_napi_add(dev, &offload->napi, can_rx_offload_napi_poll, weight);
+#endif
 
 	dev_dbg(dev->dev.parent, "%s: skb_queue_len_max=%d\n",
 		__func__, offload->skb_queue_len_max);
@@ -1310,9 +1326,19 @@ mcp25xxfd_handle_tefif_one(struct mcp25xxfd_priv *priv,
 	mcp25xxfd_log(priv, hw_tef_obj->id);
 
 	stats->tx_bytes +=
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+		can_rx_offload_get_echo_skb_queue_timestamp(&priv->offload,
+					    mcp25xxfd_get_tef_tail(priv),
+					    hw_tef_obj->ts, NULL);
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+		can_rx_offload_get_echo_skb(&priv->offload,
+					    mcp25xxfd_get_tef_tail(priv),
+					    hw_tef_obj->ts, NULL);
+#else
 		can_rx_offload_get_echo_skb(&priv->offload,
 					    mcp25xxfd_get_tef_tail(priv),
 					    hw_tef_obj->ts);
+#endif
 	stats->tx_packets++;
 
 	/* finally increment the TEF pointer */
@@ -1479,13 +1505,22 @@ mcp25xxfd_hw_rx_obj_to_skb(const struct mcp25xxfd_priv *priv,
 			cfd->flags |= CANFD_BRS;
 
 		dlc = FIELD_GET(MCP25XXFD_OBJ_FLAGS_DLC, hw_rx_obj->flags);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+		cfd->len = can_fd_dlc2len(dlc);
+#else
 		cfd->len = can_dlc2len(get_canfd_dlc(dlc));
+#endif
 	} else {
 		if (hw_rx_obj->flags & MCP25XXFD_OBJ_FLAGS_RTR)
 			cfd->can_id |= CAN_RTR_FLAG;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+		cfd->len = can_cc_dlc2len(FIELD_GET(MCP25XXFD_OBJ_FLAGS_DLC,
+						    hw_rx_obj->flags));
+#else
 		cfd->len = get_can_dlc(FIELD_GET(MCP25XXFD_OBJ_FLAGS_DLC,
 						 hw_rx_obj->flags));
+#endif
 	}
 
 	memcpy(cfd->data, hw_rx_obj->data, cfd->len);
@@ -1512,7 +1547,11 @@ mcp25xxfd_handle_rxif_one(struct mcp25xxfd_priv *priv,
 	}
 
 	mcp25xxfd_hw_rx_obj_to_skb(priv, hw_rx_obj, skb);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+	err = can_rx_offload_queue_timestamp(&priv->offload, skb, hw_rx_obj->ts);
+#else
 	err = can_rx_offload_queue_sorted(&priv->offload, skb, hw_rx_obj->ts);
+#endif
 	if (err)
 		stats->rx_fifo_errors++;
 
@@ -1654,7 +1693,11 @@ static int mcp25xxfd_handle_rxovif(struct mcp25xxfd_priv *priv)
 	cf->can_id |= CAN_ERR_CRTL;
 	cf->data[1] = CAN_ERR_CRTL_RX_OVERFLOW;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+	err = can_rx_offload_queue_timestamp(&priv->offload, skb, timestamp);
+#else
 	err = can_rx_offload_queue_sorted(&priv->offload, skb, timestamp);
+#endif
 	if (err)
 		stats->rx_fifo_errors++;
 
@@ -1758,7 +1801,11 @@ static int mcp25xxfd_handle_ivmif(struct mcp25xxfd_priv *priv)
 	if (!cf)
 		return 0;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+	err = can_rx_offload_queue_timestamp(&priv->offload, skb, timestamp);
+#else
 	err = can_rx_offload_queue_sorted(&priv->offload, skb, timestamp);
+#endif
 	if (err)
 		stats->rx_fifo_errors++;
 
@@ -1831,7 +1878,11 @@ static int mcp25xxfd_handle_cerrif(struct mcp25xxfd_priv *priv)
 		cf->data[7] = bec.rxerr;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 19, 0)
+	err = can_rx_offload_queue_timestamp(&priv->offload, skb, timestamp);
+#else
 	err = can_rx_offload_queue_sorted(&priv->offload, skb, timestamp);
+#endif
 	if (err)
 		stats->rx_fifo_errors++;
 
@@ -2318,7 +2369,11 @@ mcp25xxfd_tx_obj_from_skb(const struct mcp25xxfd_priv *priv,
 	 * harm, only the lower 7 bits will be transferred into the
 	 * TEF object.
 	 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+	dlc = can_fd_len2dlc(cfd->len);
+#else
 	dlc = can_len2dlc(cfd->len);
+#endif
 	flags |= FIELD_PREP(MCP25XXFD_OBJ_FLAGS_SEQ_MCP2518FD_MASK, seq) |
 		FIELD_PREP(MCP25XXFD_OBJ_FLAGS_DLC, dlc);
 
@@ -2348,7 +2403,11 @@ mcp25xxfd_tx_obj_from_skb(const struct mcp25xxfd_priv *priv,
 	/* Clear data at end of CAN frame */
 	// FIXME: what does the controller send in CANFD if can_dlc2len(can_len2dlc(cfd->len)) > cfd->len?
 	offset = round_down(cfd->len, sizeof(u32));
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+	len = round_up(can_fd_dlc2len(dlc), sizeof(u32)) - offset;
+#else
 	len = round_up(can_dlc2len(dlc), sizeof(u32)) - offset;
+#endif
 	if (len)
 		memset(hw_tx_obj->data + offset, 0x0, len);
 	memcpy(hw_tx_obj->data, cfd->data, cfd->len);
@@ -2420,7 +2479,13 @@ static netdev_tx_t mcp25xxfd_start_xmit(struct sk_buff *skb,
 		netif_stop_queue(ndev);
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	can_put_echo_skb(skb, ndev, tx_head, can_skb_get_frame_len(skb));
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
+	can_put_echo_skb(skb, ndev, tx_head, 0);
+#else
 	can_put_echo_skb(skb, ndev, tx_head);
+#endif
 
 	err = mcp25xxfd_tx_obj_write(priv, tx_obj);
 	if (err)
@@ -2525,9 +2590,17 @@ static void
 mcp25xxfd_register_quirks(struct mcp25xxfd_priv *priv)
 {
 	const struct spi_device *spi = priv->spi;
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 9, 0)
+	const struct spi_controller *ctlr = spi->controller;
+#else
 	const struct spi_master *ctlr = spi->master;
+#endif
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 8, 0)
+	if (ctlr->flags & SPI_CONTROLLER_HALF_DUPLEX)
+#else
 	if (ctlr->flags & SPI_MASTER_HALF_DUPLEX)
+#endif
 		priv->devtype_data.quirks |= MCP25XXFD_QUIRK_HALF_DUPLEX;
 }
 
@@ -2927,7 +3000,11 @@ static int mcp25xxfd_probe(struct spi_device *spi)
 	return err;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 18, 0)
+static void mcp25xxfd_remove(struct spi_device *spi)
+#else
 static int mcp25xxfd_remove(struct spi_device *spi)
+#endif
 {
 	struct mcp25xxfd_priv *priv = spi_get_drvdata(spi);
 	struct net_device *ndev = priv->ndev;
@@ -2937,7 +3014,9 @@ static int mcp25xxfd_remove(struct spi_device *spi)
 	spi->max_speed_hz = priv->spi_max_speed_hz_orig;
 	free_candev(ndev);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 18, 0)
 	return 0;
+#endif
 }
 
 static int __maybe_unused mcp25xxfd_runtime_suspend(struct device *device)

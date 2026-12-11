@@ -375,7 +375,7 @@ static int pcf8563_get_alarm_mode(struct i2c_client *client, unsigned char *en,
     return 0;
 }
 
-static irqreturn_t pcf8563_irq(int irq, void *dev_id)
+static irqreturn_t __maybe_unused pcf8563_irq(int irq, void *dev_id)
 {
     struct pcf8563 *pcf8563 = i2c_get_clientdata(dev_id);
     int err;
@@ -710,9 +710,9 @@ static const struct rtc_class_ops pcf8563_rtc_ops = {
     .ioctl = pcf8563_rtc_ioctl,
     .read_time = pcf8563_rtc_read_time,
     .set_time = pcf8563_rtc_set_time,
-    // .read_alarm = pcf8563_rtc_read_alarm,
-    // .set_alarm = pcf8563_rtc_set_alarm,
-    // .alarm_irq_enable = pcf8563_irq_enable,
+    .read_alarm = pcf8563_rtc_read_alarm,
+    .set_alarm = pcf8563_rtc_set_alarm,
+    .alarm_irq_enable = pcf8563_irq_enable,
 };
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)

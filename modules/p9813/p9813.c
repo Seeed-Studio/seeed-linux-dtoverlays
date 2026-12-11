@@ -10,6 +10,7 @@
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
+#include <linux/version.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -281,8 +282,8 @@ static int p981x_probe(struct platform_device *pdev)
 		 * first  gpio: clock pin
 		 * second gpio: data  pin
 		 */
-		ppd->pin_clk  = of_get_gpio(np, 0);
-		ppd->pin_data = of_get_gpio(np, 1);
+		ppd->pin_clk  = of_get_named_gpio(np, "gpios", 0);
+		ppd->pin_data = of_get_named_gpio(np, "gpios", 1);
 	} else {
 		ppd->pin_clk = ppd->pin_data = -1;
 	}
@@ -324,7 +325,11 @@ free_p981x:
 	return rc;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void p981x_remove(struct platform_device *pdev)
+#else
 static int p981x_remove(struct platform_device *pdev)
+#endif
 {
 	struct p981x_dev *ppd = platform_get_drvdata(pdev);
 
@@ -339,7 +344,9 @@ static int p981x_remove(struct platform_device *pdev)
 	misc_deregister(&ppd->miscdev);
 	kfree(ppd->miscdev.name);
 	kfree(ppd);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 static const struct of_device_id p981x_match[] = {

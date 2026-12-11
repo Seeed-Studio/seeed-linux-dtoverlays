@@ -10,6 +10,7 @@
 
 #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
 
+#include <linux/version.h>
 #include <linux/init.h>
 #include <linux/module.h>
 #include <linux/kernel.h>
@@ -158,10 +159,7 @@ static int eink_tty_read(struct file *f, int timeout)
 }
 
 static int eink_tty_block(struct file *f) {
-	mm_segment_t oldfs;
 	int fl;
-
-	oldfs = get_fs();
 
 	/* Set fd block */
 	fl = eink_tty_ioctl(f, F_GETFL, 0);
@@ -170,9 +168,7 @@ static int eink_tty_block(struct file *f) {
 	}
 	fl &= ~O_NONBLOCK;
 
-	set_fs(KERNEL_DS);
 	eink_tty_ioctl(f, F_SETFL, (unsigned)fl);
-	set_fs(oldfs);
 	return 0;
 }
 
@@ -180,10 +176,6 @@ static int eink_tty_setspeed(struct file *f, int speed)
 {
 	struct termios termios;
 	struct serial_struct serial;
-	mm_segment_t oldfs;
-
-	oldfs = get_fs();
-	set_fs(KERNEL_DS);
 
 	/* Set speed */
 	eink_tty_ioctl(f, TCGETS, (unsigned long)&termios);
@@ -232,8 +224,6 @@ static int eink_tty_setspeed(struct file *f, int speed)
 
 	/* Clear input buffer */
 	eink_tty_ioctl(f, TCFLSH, TCIOFLUSH);
-
-	set_fs(oldfs);
 
 	return 0;
 }
@@ -495,14 +485,20 @@ free_eink:
 	return rc;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void eink_remove(struct platform_device *pdev)
+#else
 static int eink_remove(struct platform_device *pdev)
+#endif
 {
 	struct eink_dev *edev = platform_get_drvdata(pdev);
-	
+
 	misc_deregister(&edev->miscdev);
 	kfree(edev->miscdev.name);
 	kfree(edev);
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 static const struct of_device_id eink_match[] = {

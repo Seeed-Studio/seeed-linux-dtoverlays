@@ -19,6 +19,7 @@
  */
 
 #include <linux/kthread.h>
+#include <linux/pinctrl/consumer.h>
 #include "gt9xx.h"
 
 #include <linux/namei.h>
@@ -89,8 +90,6 @@ static u8 gup_burn_fw_gwake_section(struct i2c_client *client,
 static s32 gup_init_panel(struct goodix_ts_data *ts)
 {
 	s32 ret = 0;
-	s32 i = 0;
-	u8 check_sum = 0;
 	u8 opr_buf[16];
 	u8 sensor_id = 0;
 	u8 drv_cfg_version;
@@ -200,14 +199,15 @@ static u8 gup_get_ic_fw_msg(struct i2c_client *client)
 	/*  buf[2~5]: 00 06 90 00
 	 *  hw_info: 00 90 06 00
 	 */
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < 4; i++) {
 		update_msg.ic_fw_msg.hw_info[i] = buf[GTP_ADDR_LENGTH + 3 - i];
-		dev_dbg(&client->dev,
-			"IC Hardware info:%02x%02x%02x%02x",
-			update_msg.ic_fw_msg.hw_info[0],
-			update_msg.ic_fw_msg.hw_info[1],
-			update_msg.ic_fw_msg.hw_info[2],
-			update_msg.ic_fw_msg.hw_info[3]);
+	}
+	dev_dbg(&client->dev,
+		"IC Hardware info:%02x%02x%02x%02x",
+		update_msg.ic_fw_msg.hw_info[0],
+		update_msg.ic_fw_msg.hw_info[1],
+		update_msg.ic_fw_msg.hw_info[2],
+		update_msg.ic_fw_msg.hw_info[3]);
 	/*  step2:get firmware message */
 	for (retry = 0; retry < 2; retry++) {
 		ret = gup_get_ic_msg(client, GUP_REG_FW_MSG, buf, 1);

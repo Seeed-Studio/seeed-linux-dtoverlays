@@ -6,9 +6,14 @@
 //                          Marc Kleine-Budde <kernel@pengutronix.de>
 //
 
+#include <linux/version.h>
 #include "mcp25xxfd.h"
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
+#include <linux/unaligned.h>
+#else
 #include <asm/unaligned.h>
+#endif
 
 static const struct regmap_config mcp25xxfd_regmap_crc;
 

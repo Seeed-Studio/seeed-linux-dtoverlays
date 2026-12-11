@@ -306,9 +306,6 @@ static int backlight_update(struct backlight_device *bd)
 	int brightness = bd->props.brightness;
 
 	if (bd->props.power != FB_BLANK_UNBLANK ||
-#if (LINUX_VERSION_CODE <= KERNEL_VERSION(6, 12, 0))
-		bd->props.fb_blank != FB_BLANK_UNBLANK ||
-#endif
 		bd->props.state & (BL_CORE_SUSPENDED | BL_CORE_FBBLANK)) {
 			brightness = 0;
 		}
@@ -408,8 +405,6 @@ static int i2c_md_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
 	md->panel_data->set_dsi(md->dsi);
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
 	md->panel.prepare_prev_first = true;
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
-	md->panel.prepare_upstream_first = true;
 #endif
 	drm_panel_init(&md->panel, dev, &panel_funcs, DRM_MODE_CONNECTOR_DSI);
 	drm_panel_add(&md->panel);
